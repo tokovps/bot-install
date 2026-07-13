@@ -5,9 +5,14 @@ const TransactionSchema = new mongoose.Schema({
   telegramId: { type: Number, required: true, index: true },
   amount: { type: Number, required: true },
   type: { type: String, enum: ['topup', 'purchase'], required: true },
-  status: { type: String, enum: ['pending', 'completed', 'failed'], default: 'pending' },
+  status: { type: String, enum: ['pending', 'completed', 'failed', 'PAID'], default: 'pending' },
   description: { type: String, default: '' },
   qrUrl: { type: String, default: '' },
+  transaction_id: { type: String, default: '' },
+  order_id: { type: String, default: '' },
+  transaction_status: { type: String, default: '' },
+  expiry_time: { type: Date, default: null },
+  checkout_url: { type: String, default: '' },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
 });

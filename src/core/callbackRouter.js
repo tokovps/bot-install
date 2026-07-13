@@ -62,27 +62,13 @@ export const CallbackRouter = {
         // B. Check invoice status manually callback
         if (callbackData.startsWith('topup:check:')) {
           const txId = callbackData.split(':')[2];
-          const tx = await db.getTransaction(txId);
-          if (!tx) {
-            await answerCb(ctx, '⚠️ Invoice tidak ditemukan.', { show_alert: true });
-            return;
-          }
-          if (tx.status === 'completed') {
-            await answerCb(ctx, '✅ Pembayaran berhasil! Saldo Anda telah bertambah.', { show_alert: true });
+          const { AutoGoPayService } = await import('../services/autogopay.js');
+          const checkResult = await AutoGoPayService.checkStatus(txId);
+          await answerCb(ctx, checkResult.message, { show_alert: true });
+          if (checkResult.status === 'settlement') {
             return await NavigationEngine.navigateTo(ctx, 'balance', user);
-          } else {
-            // Simulated approve for testing if API key is not live
-            const gopay = settings.payment?.autogopay || {};
-            if (!gopay.apiKey || gopay.apiKey === 'gopay_test_key_123' || !gopay.enabled) {
-              const { AutoGoPayService } = await import('../services/autogopay.js');
-              await AutoGoPayService.processCallback({ unique_id: txId, status: 'success' });
-              await answerCb(ctx, '🧪 [TEST MODE] Pembayaran disimulasikan sukses!', { show_alert: true });
-              return await NavigationEngine.navigateTo(ctx, 'balance', user);
-            } else {
-              await answerCb(ctx, '⏳ Pembayaran belum masuk. Silakan selesaikan pembayaran.', { show_alert: true });
-              return;
-            }
           }
+          return;
         }
 
         // C. Wizard callbacks
@@ -209,7 +195,9 @@ export const CallbackRouter = {
             await answerCb(ctx, '❌ Gagal! API Key belum terpasang.', { show_alert: true });
             return;
           }
-          await answerCb(ctx, '🧪 [TEST KONEKSI] Sukses terhubung ke API AutoGoPay!', { show_alert: true });
+          const { AutoGoPayService } = await import('../services/autogopay.js');
+          const testResult = await AutoGoPayService.testConnection(gopay.apiKey);
+          await answerCb(ctx, testResult.message, { show_alert: true });
           return;
         }
 
