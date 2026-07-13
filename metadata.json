@@ -1,6 +1,0 @@
-{
-  "name": "Pterodactyl & MySQL Telegram Installer Bot",
-  "description": "Telegram bot for automated Pterodactyl Panel and MySQL installations with AutoGoPay integration, balance system, and remote SSH execution.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
