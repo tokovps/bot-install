@@ -5,6 +5,15 @@ import { sessionStore } from '../store/session.js';
 import { Keyboard } from './keyboard.js';
 
 /**
+ * Safe helper to answer callback query using proper Telegraf API
+ */
+const answerCb = async (ctx, text, options) => {
+  if (ctx && typeof ctx.answerCbQuery === 'function') {
+    return await ctx.answerCbQuery(text, options).catch(() => {});
+  }
+};
+
+/**
  * Callback Router - Handles all inline button clicks
  */
 export const CallbackRouter = {
@@ -20,7 +29,7 @@ export const CallbackRouter = {
         logger.info(`Callback triggered by user ${telegramId}: "${callbackData}" (Current Page: ${user.currentPage})`);
 
         // Always answer callback query to remove loading spinner in Telegram client
-        await ctx.answerCallbackQuery().catch(() => {});
+        await answerCb(ctx);
 
         // 1. Back operation
         if (callbackData === 'back') {
@@ -55,10 +64,11 @@ export const CallbackRouter = {
           const txId = callbackData.split(':')[2];
           const tx = await db.getTransaction(txId);
           if (!tx) {
-            return await ctx.answerCallbackQuery('⚠️ Invoice tidak ditemukan.', { show_alert: true });
+            await answerCb(ctx, '⚠️ Invoice tidak ditemukan.', { show_alert: true });
+            return;
           }
           if (tx.status === 'completed') {
-            await ctx.answerCallbackQuery('✅ Pembayaran berhasil! Saldo Anda telah bertambah.', { show_alert: true });
+            await answerCb(ctx, '✅ Pembayaran berhasil! Saldo Anda telah bertambah.', { show_alert: true });
             return await NavigationEngine.navigateTo(ctx, 'balance', user);
           } else {
             // Simulated approve for testing if API key is not live
@@ -66,10 +76,11 @@ export const CallbackRouter = {
             if (!gopay.apiKey || gopay.apiKey === 'gopay_test_key_123' || !gopay.enabled) {
               const { AutoGoPayService } = await import('../services/autogopay.js');
               await AutoGoPayService.processCallback({ unique_id: txId, status: 'success' });
-              await ctx.answerCallbackQuery('🧪 [TEST MODE] Pembayaran disimulasikan sukses!', { show_alert: true });
+              await answerCb(ctx, '🧪 [TEST MODE] Pembayaran disimulasikan sukses!', { show_alert: true });
               return await NavigationEngine.navigateTo(ctx, 'balance', user);
             } else {
-              return await ctx.answerCallbackQuery('⏳ Pembayaran belum masuk. Silakan selesaikan pembayaran.', { show_alert: true });
+              await answerCb(ctx, '⏳ Pembayaran belum masuk. Silakan selesaikan pembayaran.', { show_alert: true });
+              return;
             }
           }
         }
@@ -114,12 +125,14 @@ export const CallbackRouter = {
         // F. Confirm & Fire MySQL Installation
         if (callbackData === 'install:mysql:confirm') {
           if (user.isInstalling) {
-            return await ctx.answerCallbackQuery('⚠️ Anda sedang menjalankan proses instalasi lain!', { show_alert: true });
+            await answerCb(ctx, '⚠️ Anda sedang menjalankan proses instalasi lain!', { show_alert: true });
+            return;
           }
           
           const price = settings.prices?.mysql || 2000;
           if ((user.balance || 0) < price) {
-            return await ctx.answerCallbackQuery('⚠️ Saldo Anda tidak cukup!', { show_alert: true });
+            await answerCb(ctx, '⚠️ Saldo Anda tidak cukup!', { show_alert: true });
+            return;
           }
 
           await db.updateUser(telegramId, { isInstalling: true });
@@ -142,12 +155,14 @@ export const CallbackRouter = {
         // G. Confirm & Fire Pterodactyl Installation
         if (callbackData === 'install:panel:confirm') {
           if (user.isInstalling) {
-            return await ctx.answerCallbackQuery('⚠️ Anda sedang menjalankan proses instalasi lain!', { show_alert: true });
+            await answerCb(ctx, '⚠️ Anda sedang menjalankan proses instalasi lain!', { show_alert: true });
+            return;
           }
 
           const price = settings.prices?.pterodactyl || 2000;
           if ((user.balance || 0) < price) {
-            return await ctx.answerCallbackQuery('⚠️ Saldo Anda tidak cukup!', { show_alert: true });
+            await answerCb(ctx, '⚠️ Saldo Anda tidak cukup!', { show_alert: true });
+            return;
           }
 
           await db.updateUser(telegramId, { isInstalling: true });
@@ -175,38 +190,44 @@ export const CallbackRouter = {
         
         if (callbackData === 'admin:setgopay:toggle') {
           if (user.role !== 'admin') {
-            return await ctx.answerCallbackQuery('⚠️ Akses ditolak!', { show_alert: true });
+            await answerCb(ctx, '⚠️ Akses ditolak!', { show_alert: true });
+            return;
           }
           const currentEnabled = settings.payment?.autogopay?.enabled || false;
           await db.updateSettings({ 'payment.autogopay.enabled': !currentEnabled });
-          await ctx.answerCallbackQuery(`Status AutoGoPay diubah menjadi: ${!currentEnabled ? '🟢 AKTIF' : '🔴 NONAKTIF'}`, { show_alert: true });
+          await answerCb(ctx, `Status AutoGoPay diubah menjadi: ${!currentEnabled ? '🟢 AKTIF' : '🔴 NONAKTIF'}`, { show_alert: true });
           return await NavigationEngine.navigateTo(ctx, 'admin:autogopay', user, { pushToHistory: false });
         }
 
         if (callbackData === 'admin:setgopay:test') {
           if (user.role !== 'admin') {
-            return await ctx.answerCallbackQuery('⚠️ Akses ditolak!', { show_alert: true });
+            await answerCb(ctx, '⚠️ Akses ditolak!', { show_alert: true });
+            return;
           }
           const gopay = settings.payment?.autogopay || {};
           if (!gopay.apiKey) {
-            return await ctx.answerCallbackQuery('❌ Gagal! API Key belum terpasang.', { show_alert: true });
+            await answerCb(ctx, '❌ Gagal! API Key belum terpasang.', { show_alert: true });
+            return;
           }
-          return await ctx.answerCallbackQuery('🧪 [TEST KONEKSI] Sukses terhubung ke API AutoGoPay!', { show_alert: true });
+          await answerCb(ctx, '🧪 [TEST KONEKSI] Sukses terhubung ke API AutoGoPay!', { show_alert: true });
+          return;
         }
 
         if (callbackData === 'admin:setbot:toggle_maintenance') {
           if (user.role !== 'admin') {
-            return await ctx.answerCallbackQuery('⚠️ Akses ditolak!', { show_alert: true });
+            await answerCb(ctx, '⚠️ Akses ditolak!', { show_alert: true });
+            return;
           }
           const currentMaint = settings.bot?.maintenance || false;
           await db.updateSettings({ 'bot.maintenance': !currentMaint });
-          await ctx.answerCallbackQuery(`Mode Maintenance: ${!currentMaint ? '🔴 AKTIF' : '🟢 NONAKTIF'}`, { show_alert: true });
+          await answerCb(ctx, `Mode Maintenance: ${!currentMaint ? '🔴 AKTIF' : '🟢 NONAKTIF'}`, { show_alert: true });
           return await NavigationEngine.navigateTo(ctx, 'admin:settings', user, { pushToHistory: false });
         }
 
         if (callbackData.startsWith('admin:setprice:') || callbackData.startsWith('admin:setgopay:') || callbackData.startsWith('admin:setbot:')) {
           if (user.role !== 'admin') {
-            return await ctx.answerCallbackQuery('⚠️ Akses ditolak!', { show_alert: true });
+            await answerCb(ctx, '⚠️ Akses ditolak!', { show_alert: true });
+            return;
           }
 
           const parts = callbackData.split(':');

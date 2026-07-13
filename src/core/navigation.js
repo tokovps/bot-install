@@ -69,7 +69,9 @@ export const NavigationEngine = {
       logger.error(`Error rendering page: ${pageId}`, err);
       // Failsafe notification
       try {
-        await ctx.reply(`⚠️ Terjadi kesalahan saat memuat halaman ini. Silakan hubungi admin.`);
+        if (ctx && typeof ctx.reply === 'function') {
+          await ctx.reply(`⚠️ Terjadi kesalahan saat memuat halaman ini. Silakan hubungi admin.`);
+        }
       } catch (replyErr) {
         // Silently catch
       }
