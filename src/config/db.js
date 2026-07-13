@@ -90,7 +90,7 @@ export const db = {
     const user = await User.findOneAndUpdate(
       { telegramId: id },
       { $set: updateData },
-      { new: true, upsert: true }
+      { returnDocument: 'after', upsert: true }
     );
     return user.toObject();
   },
@@ -136,7 +136,7 @@ export const db = {
     const settings = await Settings.findOneAndUpdate(
       { key: 'global' },
       { $set: updateData },
-      { new: true, upsert: true }
+      { returnDocument: 'after', upsert: true }
     );
     return settings.toObject();
   },
@@ -157,7 +157,7 @@ export const db = {
     const tx = await Transaction.findOneAndUpdate(
       { txId },
       { $set: updateData },
-      { new: true }
+      { returnDocument: 'after' }
     );
     return tx ? tx.toObject() : null;
   },
