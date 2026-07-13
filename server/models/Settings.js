@@ -2,23 +2,25 @@ import mongoose from 'mongoose';
 
 const SettingsSchema = new mongoose.Schema({
   key: { type: String, required: true, unique: true, default: 'global' },
-  autoGoPayApiKey: { type: String, default: '' },
-  autoGoPayQris: { type: String, default: '' },
-  autoGoPayWebhook: { type: String, default: '/api/webhooks/gopay' },
-  pricePterodactyl: { type: Number, default: 15000 },
-  priceMysql: { type: Number, default: 5000 },
-  prices: {
-    type: Map,
-    of: Number,
-    default: {
-      'install:panel': 15000,
-      'install:mysql': 5000,
-      'install:wings': 10000,
-      'install:docker': 8000,
-      'install:nginx': 5000,
-      'install:ssl': 3000,
-      'install:nodejs': 7000
+  payment: {
+    autogopay: {
+      apiKey: { type: String, default: "" },
+      qrisString: { type: String, default: "" },
+      webhook: { type: String, default: "/api/webhooks/gopay" },
+      enabled: { type: Boolean, default: false }
     }
+  },
+  prices: {
+    pterodactyl: { type: Number, default: 2000 },
+    mysql: { type: Number, default: 2000 }
+  },
+  bot: {
+    maintenance: { type: Boolean, default: false },
+    maintenanceMessage: { type: String, default: "" },
+    forceJoin: { type: [String], default: [] },
+    contact: { type: String, default: "" },
+    channel: { type: String, default: "" },
+    storeName: { type: String, default: "Bot AutoInstaller" }
   },
   updatedAt: { type: Date, default: Date.now }
 });

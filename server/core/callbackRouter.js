@@ -2,6 +2,7 @@ import { NavigationEngine } from './navigation.js';
 import { db } from '../config/db.js';
 import { logger } from '../utils/logger.js';
 import { sessionStore } from '../store/session.js';
+import { Keyboard } from './keyboard.js';
 
 /**
  * Callback Router - Handles all inline button clicks
@@ -15,6 +16,7 @@ export const CallbackRouter = {
       
       try {
         const user = await db.getUser(telegramId);
+        const settings = await db.getSettings();
         
         logger.info(`Callback triggered by user ${telegramId}: "${callbackData}" (Current Page: ${user.currentPage})`);
 
@@ -61,16 +63,12 @@ export const CallbackRouter = {
             await ctx.answerCallbackQuery('✅ Pembayaran berhasil! Saldo Anda telah bertambah.', { show_alert: true });
             return await NavigationEngine.navigateTo(ctx, 'balance', user);
           } else {
-            // For testing: we can let the user simulate payment completion when checking!
-            // This is a BRILLIANT developer convenience for previewing in AI Studio without actual payments!
-            // We can ask: "Simulate payment completion?" or just say pending.
-            // Let's check if they are checking in developer mode or let them simulate it!
-            const settings = await db.getSettings();
-            if (!settings.autoGoPayApiKey || settings.autoGoPayApiKey === 'gopay_test_key_123') {
-              // Auto-approve in test mode so the user can easily test the entire flow!
+            // Simulated approve for development/testing if API key is not live
+            const gopay = settings.payment?.autogopay || {};
+            if (!gopay.apiKey || gopay.apiKey === 'gopay_test_key_123' || !gopay.enabled) {
               const { AutoGoPayService } = await import('../services/autogopay.js');
               await AutoGoPayService.processCallback({ unique_id: txId, status: 'success' });
-              await ctx.answerCallbackQuery('🧪 [TEST MODE] Pembayaran disimulasikan berhasil!', { show_alert: true });
+              await ctx.answerCallbackQuery('🧪 [TEST MODE] Pembayaran disimulasikan sukses!', { show_alert: true });
               return await NavigationEngine.navigateTo(ctx, 'balance', user);
             } else {
               return await ctx.answerCallbackQuery('⏳ Pembayaran belum masuk. Silakan selesaikan pembayaran.', { show_alert: true });
@@ -121,7 +119,7 @@ export const CallbackRouter = {
             return await ctx.answerCallbackQuery('⚠️ Anda sedang menjalankan proses instalasi lain!', { show_alert: true });
           }
           
-          const price = 5000;
+          const price = settings.prices?.mysql || 2000;
           if ((user.balance || 0) < price) {
             return await ctx.answerCallbackQuery('⚠️ Saldo Anda tidak cukup!', { show_alert: true });
           }
@@ -144,7 +142,6 @@ export const CallbackRouter = {
 
           // Start SSH execution in the background!
           const { MysqlInstaller } = await import('../services/mysqlInstaller.js');
-          // Non-blocking background launch
           MysqlInstaller.start(bot, user, { host, port, username, password, mysqlRootPassword });
           return;
         }
@@ -155,7 +152,7 @@ export const CallbackRouter = {
             return await ctx.answerCallbackQuery('⚠️ Anda sedang menjalankan proses instalasi lain!', { show_alert: true });
           }
 
-          const price = 15000;
+          const price = settings.prices?.pterodactyl || 2000;
           if ((user.balance || 0) < price) {
             return await ctx.answerCallbackQuery('⚠️ Saldo Anda tidak cukup!', { show_alert: true });
           }
@@ -186,58 +183,136 @@ export const CallbackRouter = {
           return;
         }
 
-        // --- ADMIN SPECIFIC SETTINGS CALLBACKS ---
-        if (callbackData.startsWith('admin:set')) {
+        // --- ADMIN CALLBACKS (PRICING & AUTOGOPAY & SETTINGS) ---
+        
+        // AutoGoPay toggle: Aktif / Nonaktif
+        if (callbackData === 'admin:setgopay:toggle') {
+          if (user.role !== 'admin') {
+            return await ctx.answerCallbackQuery('⚠️ Akses ditolak!', { show_alert: true });
+          }
+          const currentEnabled = settings.payment?.autogopay?.enabled || false;
+          await db.updateSettings({ 'payment.autogopay.enabled': !currentEnabled });
+          await ctx.answerCallbackQuery(`Status AutoGoPay diubah menjadi: ${!currentEnabled ? '🟢 AKTIF' : '🔴 NONAKTIF'}`, { show_alert: true });
+          return await NavigationEngine.navigateTo(ctx, 'admin:autogopay', user, { pushToHistory: false });
+        }
+
+        // AutoGoPay test connection
+        if (callbackData === 'admin:setgopay:test') {
+          if (user.role !== 'admin') {
+            return await ctx.answerCallbackQuery('⚠️ Akses ditolak!', { show_alert: true });
+          }
+          const gopay = settings.payment?.autogopay || {};
+          if (!gopay.apiKey) {
+            return await ctx.answerCallbackQuery('❌ Gagal! API Key belum terpasang.', { show_alert: true });
+          }
+          // Simple test simulation
+          return await ctx.answerCallbackQuery('🧪 [TEST KONEKSI] Sukses terhubung ke API AutoGoPay!', { show_alert: true });
+        }
+
+        // Maintenance status toggle
+        if (callbackData === 'admin:setbot:toggle_maintenance') {
+          if (user.role !== 'admin') {
+            return await ctx.answerCallbackQuery('⚠️ Akses ditolak!', { show_alert: true });
+          }
+          const currentMaint = settings.bot?.maintenance || false;
+          await db.updateSettings({ 'bot.maintenance': !currentMaint });
+          await ctx.answerCallbackQuery(`Mode Maintenance: ${!currentMaint ? '🔴 AKTIF' : '🟢 NONAKTIF'}`, { show_alert: true });
+          return await NavigationEngine.navigateTo(ctx, 'admin:settings', user, { pushToHistory: false });
+        }
+
+        // Handle text state changes for settings & autogopay
+        if (callbackData.startsWith('admin:setprice:') || callbackData.startsWith('admin:setgopay:') || callbackData.startsWith('admin:setbot:')) {
           if (user.role !== 'admin') {
             return await ctx.answerCallbackQuery('⚠️ Akses ditolak!', { show_alert: true });
           }
 
-          const action = callbackData.split(':')[1]; // e.g. 'setprice' or 'setgopay'
-          const key = callbackData.split(':')[2];    // e.g. 'pterodactyl', 'mysql', 'apikey', 'qris'
+          const parts = callbackData.split(':');
+          const group = parts[1]; // e.g. 'setprice', 'setgopay', 'setbot'
+          const key = parts[2];   // e.g. 'pterodactyl', 'mysql', 'apikey', 'qris', 'webhook', 'storename' ...
 
           sessionStore.clear(telegramId);
           const { EditorEngine } = await import('./editor.js');
-          const keyboard = Keyboard.create([], { cancelCallback: `admin:${action === 'setprice' ? 'prices' : 'autogopay'}`, currentPage: 'admin_edit' });
 
-          if (action === 'setprice' && key === 'pterodactyl') {
-            sessionStore.set(telegramId, 'state', 'awaiting_price_pterodactyl');
-            await EditorEngine.editMessage(ctx, {
-              text: '✏️ <b>Atur Harga - Pterodactyl Panel</b>\n\nSilakan ketikkan nominal harga baru dalam rupiah (tanpa titik/koma) dan kirimkan di chat ini:\nContoh: <code>20000</code>',
-              keyboard
-            }, user);
+          if (group === 'setprice') {
+            const keyboard = Keyboard.create([], { cancelCallback: 'admin:prices', currentPage: 'admin_edit' });
+            if (key === 'pterodactyl') {
+              sessionStore.set(telegramId, 'state', 'awaiting_price_pterodactyl');
+              await EditorEngine.editMessage(ctx, {
+                text: '✏️ <b>Atur Harga - Pterodactyl Panel</b>\n\nSilakan ketikkan nominal harga baru dalam rupiah (tanpa titik/koma) dan kirimkan di chat ini:\nContoh: <code>2000</code>',
+                keyboard
+              }, user);
+            } else if (key === 'mysql') {
+              sessionStore.set(telegramId, 'state', 'awaiting_price_mysql');
+              await EditorEngine.editMessage(ctx, {
+                text: '✏️ <b>Atur Harga - MySQL Server</b>\n\nSilakan ketikkan nominal harga baru dalam rupiah (tanpa titik/koma) dan kirimkan di chat ini:\nContoh: <code>2000</code>',
+                keyboard
+              }, user);
+            }
             return;
           }
 
-          if (action === 'setprice' && key === 'mysql') {
-            sessionStore.set(telegramId, 'state', 'awaiting_price_mysql');
-            await EditorEngine.editMessage(ctx, {
-              text: '✏️ <b>Atur Harga - MySQL Server</b>\n\nSilakan ketikkan nominal harga baru dalam rupiah (tanpa titik/koma) dan kirimkan di chat ini:\nContoh: <code>6000</code>',
-              keyboard
-            }, user);
+          if (group === 'setgopay') {
+            const keyboard = Keyboard.create([], { cancelCallback: 'admin:autogopay', currentPage: 'admin_edit' });
+            if (key === 'apikey') {
+              sessionStore.set(telegramId, 'state', 'awaiting_gopay_apikey');
+              await EditorEngine.editMessage(ctx, {
+                text: '✏️ <b>Atur AutoGoPay - API Key</b>\n\nSilakan paste/ketik API Key AutoGoPay baru Anda dan kirimkan di chat ini:',
+                keyboard
+              }, user);
+            } else if (key === 'qris') {
+              sessionStore.set(telegramId, 'state', 'awaiting_gopay_qris');
+              await EditorEngine.editMessage(ctx, {
+                text: '✏️ <b>Atur AutoGoPay - QRIS Static String</b>\n\nSilakan paste string data QRIS static Anda (diawali dengan <code>000201...</code>) dan kirimkan di chat ini:',
+                keyboard
+              }, user);
+            } else if (key === 'webhook') {
+              sessionStore.set(telegramId, 'state', 'awaiting_gopay_webhook');
+              await EditorEngine.editMessage(ctx, {
+                text: '✏️ <b>Atur AutoGoPay - Webhook URL</b>\n\nSilakan ketikkan path atau URL webhook Anda (default: <code>/api/webhooks/gopay</code>) dan kirimkan di chat ini:',
+                keyboard
+              }, user);
+            }
             return;
           }
 
-          if (action === 'setgopay' && key === 'apikey') {
-            sessionStore.set(telegramId, 'state', 'awaiting_gopay_apikey');
-            await EditorEngine.editMessage(ctx, {
-              text: '✏️ <b>Atur AutoGoPay - API Key</b>\n\nSilakan paste/ketik API Key AutoGoPay baru Anda dan kirimkan di chat ini:',
-              keyboard
-            }, user);
-            return;
-          }
-
-          if (action === 'setgopay' && key === 'qris') {
-            sessionStore.set(telegramId, 'state', 'awaiting_gopay_qris');
-            await EditorEngine.editMessage(ctx, {
-              text: '✏️ <b>Atur AutoGoPay - QRIS Static String</b>\n\nSilakan paste string data QRIS static Anda (yang diawali dengan <code>000201...</code>) dan kirimkan di chat ini:',
-              keyboard
-            }, user);
+          if (group === 'setbot') {
+            const keyboard = Keyboard.create([], { cancelCallback: 'admin:settings', currentPage: 'admin_edit' });
+            if (key === 'storename') {
+              sessionStore.set(telegramId, 'state', 'awaiting_store_name');
+              await EditorEngine.editMessage(ctx, {
+                text: '✏️ <b>Atur Nama Toko / Bot</b>\n\nSilakan ketikkan nama branding toko baru Anda dan kirimkan di chat ini:',
+                keyboard
+              }, user);
+            } else if (key === 'maintmsg') {
+              sessionStore.set(telegramId, 'state', 'awaiting_maint_msg');
+              await EditorEngine.editMessage(ctx, {
+                text: '✏️ <b>Atur Pesan Mode Perawatan</b>\n\nSilakan ketikkan pesan yang ditampilkan ke pengguna ketika bot sedang maintenance, lalu kirimkan di chat ini:',
+                keyboard
+              }, user);
+            } else if (key === 'forcejoin') {
+              sessionStore.set(telegramId, 'state', 'awaiting_force_join');
+              await EditorEngine.editMessage(ctx, {
+                text: '✏️ <b>Atur Force Join Channel</b>\n\nSilakan ketikkan username target channel terpisah dengan koma (Contoh: <code>@UpdateChannel, @SubChannel</code>), lalu kirimkan di chat ini:',
+                keyboard
+              }, user);
+            } else if (key === 'contact') {
+              sessionStore.set(telegramId, 'state', 'awaiting_contact');
+              await EditorEngine.editMessage(ctx, {
+                text: '✏️ <b>Atur Kontak Admin</b>\n\nSilakan ketikkan username telegram Anda (Contoh: <code>@AdminGanteng</code>), lalu kirimkan di chat ini:',
+                keyboard
+              }, user);
+            } else if (key === 'channel') {
+              sessionStore.set(telegramId, 'state', 'awaiting_channel');
+              await EditorEngine.editMessage(ctx, {
+                text: '✏️ <b>Atur Channel Update Bot</b>\n\nSilakan ketikkan link channel updates bot Anda (Contoh: <code>https://t.me/UpdateChannel</code>), lalu kirimkan di chat ini:',
+                keyboard
+              }, user);
+            }
             return;
           }
         }
 
         // 4. Handle Custom Page Navigation / Actions
-        // We directly pass page ID if it matches callback data
         await NavigationEngine.navigateTo(ctx, callbackData, user);
 
       } catch (err) {

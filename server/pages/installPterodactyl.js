@@ -3,7 +3,9 @@ import { db } from '../config/db.js';
 export default {
   id: 'install:panel',
   render: async (user) => {
-    const price = 15000;
+    const settings = await db.getSettings();
+    const price = settings.prices?.pterodactyl || 2000;
+
     const formatIDR = (val) => new Intl.NumberFormat('id-ID', {
       style: 'currency',
       currency: 'IDR',

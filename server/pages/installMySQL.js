@@ -4,7 +4,9 @@ import { sessionStore } from '../store/session.js';
 export default {
   id: 'install:mysql',
   render: async (user) => {
-    const price = 5000;
+    const settings = await db.getSettings();
+    const price = settings.prices?.mysql || 2000;
+
     const formatIDR = (val) => new Intl.NumberFormat('id-ID', {
       style: 'currency',
       currency: 'IDR',

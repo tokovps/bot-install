@@ -31,6 +31,15 @@ async function renderMysqlConfirm(ctx, user) {
   const username = sessionStore.get(telegramId, 'username');
   const mysqlPassword = sessionStore.get(telegramId, 'mysqlPassword');
 
+  const settings = await db.getSettings();
+  const price = settings.prices?.mysql || 2000;
+
+  const formatIDR = (val) => new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0
+  }).format(val);
+
   const text = `
 📋 <b>Konfirmasi Pembelian & Instalasi MySQL</b>
 
@@ -44,7 +53,7 @@ Silakan periksa kembali rincian data konfigurasi VPS Anda sebelum memulai proses
 • MySQL Password: <code>${mysqlPassword}</code>
 ━━━━━━━━━━━━━━━━━━
 
-💵 Biaya Layanan: <b>Rp 5.000</b> (Akan langsung dipotong dari saldo Anda).
+💵 Biaya Layanan: <b>${formatIDR(price)}</b> (Akan langsung dipotong dari saldo Anda).
 
 ⚠️ <b>Pernyataan Persetujuan:</b>
 Dengan menekan tombol konfirmasi di bawah, proses instalasi akan segera dijalankan secara otomatis. Pastikan VPS Anda dalam kondisi fresh (kosong) dan terkoneksi internet.
@@ -74,6 +83,15 @@ async function renderPterodactylConfirm(ctx, user) {
   const panelEmail = sessionStore.get(telegramId, 'panelEmail');
   const panelPassword = sessionStore.get(telegramId, 'panelPassword');
 
+  const settings = await db.getSettings();
+  const price = settings.prices?.pterodactyl || 2000;
+
+  const formatIDR = (val) => new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0
+  }).format(val);
+
   const text = `
 📋 <b>Konfirmasi Pembelian & Instalasi Pterodactyl</b>
 
@@ -89,7 +107,7 @@ Silakan periksa kembali rincian data konfigurasi VPS Anda sebelum memulai proses
 • Admin Password: <code>${panelPassword}</code>
 ━━━━━━━━━━━━━━━━━━
 
-💵 Biaya Layanan: <b>Rp 15.000</b> (Akan langsung dipotong dari saldo Anda).
+💵 Biaya Layanan: <b>${formatIDR(price)}</b> (Akan langsung dipotong dari saldo Anda).
 
 ⚠️ <b>Pernyataan Persetujuan:</b>
 Pastikan subdomain <code>${panelDomain}</code> sudah sukses diarahkan (pointing) ke IP VPS <code>${ip}</code> Anda sebelum mengonfirmasi.

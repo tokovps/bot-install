@@ -8,12 +8,13 @@ export default {
     }
 
     const settings = await db.getSettings();
+    const prices = settings.prices || { pterodactyl: 2000, mysql: 2000 };
 
     const formatIDR = (val) => new Intl.NumberFormat('id-ID', {
       style: 'currency',
       currency: 'IDR',
       minimumFractionDigits: 0
-    }).format(val);
+    }).format(val || 0);
 
     const text = `
 💰 <b>Manajemen Harga Layanan Instalasi</b>
@@ -22,8 +23,8 @@ Atur tarif harga untuk setiap layanan instalasi otomatis yang tersedia pada bot 
 
 ━━━━━━━━━━━━━━━━━━
 📊 <b>Daftar Tarif Saat Ini:</b>
-• 📦 Install Pterodactyl Panel: <b>${formatIDR(settings.pricePterodactyl)}</b>
-• 🐬 Install MySQL Server: <b>${formatIDR(settings.priceMysql)}</b>
+• 📦 Install Pterodactyl Panel: <b>${formatIDR(prices.pterodactyl)}</b>
+• 🐬 Install MySQL Server: <b>${formatIDR(prices.mysql)}</b>
 ━━━━━━━━━━━━━━━━━━
 
 💡 <b>Petunjuk Pengubahan Harga:</b>

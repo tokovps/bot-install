@@ -1,6 +1,13 @@
+import { db } from '../config/db.js';
+
 export default {
   id: 'help',
   render: async (user) => {
+    const settings = await db.getSettings();
+    const botConf = settings.bot || {};
+    const contactHandle = botConf.contact || '@Support_PteroBot';
+    const contactUrl = `https://t.me/${contactHandle.replace('@', '')}`;
+
     const text = `
 ❓ <b>Panduan & Bantuan Penggunaan Bot</b>
 
@@ -26,23 +33,15 @@ Selamat datang di pusat bantuan. Bot ini dirancang untuk memudahkan Anda melakuk
 ━━━━━━━━━━━━━━━━━━
 📞 <b>Hubungi Support:</b>
 Jika Anda mengalami kendala pembayaran atau instalasi, silakan hubungi tim dukungan kami di:
-• Telegram: @Support_PteroBot
+• Telegram: ${contactHandle}
 • Saldo Terpotong Tapi Gagal: Kirim bukti Invoice ID Anda ke admin.
 `;
 
-    const buttons = [
-      [
-        ['💬 Hubungi Support', 'https://t.me/Support_PteroBot'],
-        ['🏠 Menu Utama', 'home']
-      ]
-    ];
-
     return {
       text,
-      // We can also make the support button a link button!
       keyboard: [
         [
-          { text: '💬 Hubungi Support', url: 'https://t.me/Support_PteroBot' }
+          { text: '💬 Hubungi Support', url: contactUrl }
         ]
       ]
     };

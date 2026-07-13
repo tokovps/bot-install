@@ -11,7 +11,10 @@ export const MysqlInstaller = {
    */
   start: async (bot, user, serverConfig) => {
     const { host, port, username, password, mysqlRootPassword } = serverConfig;
-    const price = 5000; // MySQL price Rp 5.000 (from settings or default)
+    
+    // Retrieve price dynamically from DB
+    const settings = await db.getSettings();
+    const price = settings.prices?.mysql || 2000;
 
     // 1. Send initial installation feedback message
     const statusMsg = await bot.telegram.sendMessage(user.telegramId, `

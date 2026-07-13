@@ -25,6 +25,9 @@ export default {
       minimumFractionDigits: 0
     }).format(val);
 
+    const gopay = settings.payment?.autogopay || {};
+    const botConf = settings.bot || {};
+
     const text = `
 👑 <b>ADMINISTRATOR PANEL DASHBOARD</b>
 
@@ -32,15 +35,16 @@ Selamat datang di panel admin. Gunakan menu di bawah untuk mengelola operasional
 
 ━━━━━━━━━━━━━━━━━━
 📊 <b>Statistik & Ringkasan Bot:</b>
-• Total Pengguna Terdaftar: <b>${totalUsers} Pengaruh</b>
+• Total Pengguna Terdaftar: <b>${totalUsers} User</b>
 • Total Transaksi Sukses: <code>${completedTopups.length} Kali</code>
 • Total Pendapatan QRIS: <b>${formatIDR(totalRevenue)}</b>
-• Status DB: <code>${db.isMongo() ? '🟢 MongoDB Connected' : '🟡 JSON Database Fallback'}</code>
+• Status DB: <code>🟢 MongoDB Connected</code>
+• Status Bot: <code>${botConf.maintenance ? '🟡 Maintenance Active' : '🟢 Online & Ready'}</code>
 
-🔌 <b>Status Konfigurasi AutoGoPay:</b>
-• API Key: <code>${settings.autoGoPayApiKey ? '✅ Terpasang' : '❌ Belum Diatur'}</code>
-• QRIS Static: <code>${settings.autoGoPayQris ? '✅ Terpasang' : '❌ Belum Diatur'}</code>
-• Webhook Path: <code>${settings.autoGoPayWebhook}</code>
+🔌 <b>Status AutoGoPay:</b>
+• API Key: <code>${gopay.apiKey ? '✅ Terpasang' : '❌ Belum Diatur'}</code>
+• QRIS Static: <code>${gopay.qrisString ? '✅ Terpasang' : '❌ Belum Diatur'}</code>
+• Status Gateway: <code>${gopay.enabled ? '🟢 AKTIF' : '🔴 NONAKTIF'}</code>
 ━━━━━━━━━━━━━━━━━━
 
 <i>Silakan pilih menu manajemen di bawah ini:</i>
@@ -49,14 +53,15 @@ Selamat datang di panel admin. Gunakan menu di bawah untuk mengelola operasional
     const buttons = [
       [
         ['👥 Kelola User', 'admin:users'],
-        ['📊 Statistik Detail', 'admin:stats']
+        ['📈 Statistik', 'admin:stats']
       ],
       [
-        ['💰 Atur Harga', 'admin:prices'],
-        ['🔌 Atur AutoGoPay', 'admin:autogopay']
+        ['💰 Harga Layanan', 'admin:prices'],
+        ['💳 AutoGoPay', 'admin:autogopay']
       ],
       [
-        ['📣 Broadcast Pesan', 'admin:broadcast']
+        ['📣 Broadcast', 'admin:broadcast'],
+        ['⚙️ Pengaturan Bot', 'admin:settings']
       ]
     ];
 

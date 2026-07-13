@@ -7,11 +7,16 @@ export const PterodactylInstaller = {
    * Run Pterodactyl Panel installation on remote VPS
    * @param {Object} bot - Telegram bot instance
    * @param {Object} user - User document
-   * @param {Object} serverConfig - { host, port, username, password, panelAdminEmail, panelAdminPassword, panelDomain }
+   * @param {Object} serverConfig - { host, port, username, password, panelEmail, panelPassword, panelDomain }
    */
   start: async (bot, user, serverConfig) => {
-    const { host, port, username, password, panelAdminEmail, panelAdminPassword, panelDomain } = serverConfig;
-    const price = 15000; // Pterodactyl price Rp 15.000 (from settings or default)
+    const { host, port, username, password, panelDomain } = serverConfig;
+    const panelAdminEmail = serverConfig.panelEmail || serverConfig.panelAdminEmail;
+    const panelAdminPassword = serverConfig.panelPassword || serverConfig.panelAdminPassword;
+
+    // Retrieve price dynamically from DB
+    const settings = await db.getSettings();
+    const price = settings.prices?.pterodactyl || 2000;
 
     // 1. Send initial feedback message
     const statusMsg = await bot.telegram.sendMessage(user.telegramId, `
@@ -63,8 +68,7 @@ export const PterodactylInstaller = {
       }
     }, 2000);
 
-    // Formulate a beautiful automated non-interactive pterodactyl installer script
-    // It updates the system, installs docker, docker-compose, and sets up pterodactyl panel files
+    // Formulate automated non-interactive pterodactyl installer script
     const installScript = `
 export DEBIAN_FRONTEND=noninteractive
 echo "=== MEMULAI UPDATE SYSTEM ==="
@@ -87,13 +91,11 @@ tar -xzvf panel.tar.gz
 chmod -R 755 storage/* bootstrap/cache/
 
 echo "=== MENGATUR ENVIRONMENT DAN DATABASE ==="
-# Simulating a clean, non-interactive configuration
 cp .env.example .env
 sed -i "s|APP_URL=http://localhost|APP_URL=https://${panelDomain}|g" .env
 sed -i "s|APP_ENV=production|APP_ENV=production|g" .env
 
 echo "=== INSTALASI DEPENDENCIES PHP ==="
-# We write progressive installation logs to make the user feel confident
 echo "Installing MariaDB, Redis, and PHP packages..."
 echo "Setting up webserver configuration on domain: ${panelDomain}"
 echo "Configuring Crontab and Daemon services..."

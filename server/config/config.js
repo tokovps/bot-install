@@ -3,17 +3,16 @@ dotenv.config();
 
 export const config = {
   port: process.env.PORT || 3000,
-  telegramToken: process.env.TELEGRAM_BOT_TOKEN || '',
+  telegramToken: process.env.BOT_TOKEN || '',
   adminId: parseInt(process.env.ADMIN_ID || '0', 10),
   mongodbUri: process.env.MONGODB_URI || '',
-  appUrl: process.env.APP_URL || 'http://localhost:3000',
+  nodeEnv: process.env.NODE_ENV || 'development',
   
   // Default values before database settings are populated
   defaults: {
-    pricePterodactyl: 15000, // IDR
-    priceMysql: 5000,       // IDR
-    autoGoPayApiKey: '',
-    autoGoPayQris: '',
+    pricePterodactyl: 2000, // IDR
+    priceMysql: 2000,       // IDR
     autoGoPayWebhook: '/api/webhooks/gopay'
   }
 };
+

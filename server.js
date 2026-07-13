@@ -25,10 +25,10 @@ export let botInstance = null;
 
 // Lazy bot starter
 async function initTelegramBot(tokenToUse) {
-  const token = tokenToUse || process.env.TELEGRAM_BOT_TOKEN || config.telegramToken;
+  const token = tokenToUse || process.env.BOT_TOKEN || config.telegramToken;
   
   if (!token || token === 'YOUR_TELEGRAM_BOT_TOKEN') {
-    const msg = 'TELEGRAM_BOT_TOKEN is missing or set to default placeholder. Bot is offline.';
+    const msg = 'BOT_TOKEN is missing or set to default placeholder. Bot is offline.';
     logger.warn(msg);
     botStatus.error = msg;
     botStatus.initialized = false;
@@ -94,16 +94,27 @@ async function initTelegramBot(tokenToUse) {
 
 // Start full backend
 async function startServer() {
-  // 1. Connect database (MongoDB or fallback local JSON database)
+  // 1. Connect database (MongoDB)
   const isMongo = await connectDB();
-  botStatus.dbConnected = true;
+  
+  if (isMongo) {
+    botStatus.dbConnected = true;
 
-  // 2. Load Page Engine Modules
-  await loadPages();
+    // 2. Load Page Engine Modules
+    await loadPages();
 
-  // 3. Initiate Telegram Bot (fails gracefully without crashing Express)
-  const settings = await db.getSettings();
-  await initTelegramBot(process.env.TELEGRAM_BOT_TOKEN);
+    // 3. Initiate Telegram Bot (fails gracefully without crashing Express)
+    try {
+      const settings = await db.getSettings();
+      await initTelegramBot(process.env.BOT_TOKEN);
+    } catch (err) {
+      logger.error('Failed to initialize bot settings:', err);
+    }
+  } else {
+    botStatus.dbConnected = false;
+    botStatus.error = 'Database connection failed: MONGODB_URI is not set or invalid.';
+    logger.warn('CRITICAL: MongoDB is not connected. Bot will remain offline.');
+  }
 
   // --- API ROUTE: AutoGoPay Webhook ---
   app.post('/api/webhooks/gopay', async (req, res) => {
