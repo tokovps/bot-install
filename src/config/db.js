@@ -11,7 +11,7 @@ export async function connectDB() {
   if (isMongoConnected) return true;
 
   if (!config.mongodbUri) {
-    logger.error('CRITICAL: MONGODB_URI is not set! Bot cannot run without MongoDB.');
+    logger.warn('CRITICAL: MONGODB_URI is not set! Bot cannot run without MongoDB.');
     return false;
   }
 
