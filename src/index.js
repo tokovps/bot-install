@@ -11,7 +11,11 @@ import { handleTextMessage } from './handlers/message.js';
 import router from './routes/index.js';
 
 const app = express();
-app.use(express.json());
+app.use(express.json({
+  verify: (req, res, buf) => {
+    req.rawBody = buf;
+  }
+}));
 
 // Global status states for Health Check
 let botStatus = {

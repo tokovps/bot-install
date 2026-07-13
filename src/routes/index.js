@@ -20,38 +20,85 @@ router.get('/api/health', async (req, res) => {
 
 // --- API ROUTE: AutoGoPay Webhook ---
 router.post('/api/webhooks/gopay', async (req, res) => {
+  // Comprehensive detailed log of incoming webhook headers and body
+  logger.info('[WEBHOOK MASUK] AutoGoPay Webhook Triggered');
+  logger.info(`[WEBHOOK MASUK] Headers: ${JSON.stringify(req.headers, null, 2)}`);
+  logger.info(`[WEBHOOK MASUK] Parsed Body: ${JSON.stringify(req.body, null, 2)}`);
+  logger.info(`[WEBHOOK MASUK] Raw Body Length: ${req.rawBody ? req.rawBody.length : 0} bytes`);
+
   try {
-    logger.info('[WEBHOOK MASUK] AutoGoPay Webhook raw request body:', req.body);
-    
     const settings = await db.getSettings();
     const gopay = settings.payment?.autogopay || {};
 
-    // Verify header X-Signature using HMAC-SHA256 with API Key as secret
-    const signature = req.headers['x-signature'];
+    // Retrieve signature safely (case-insensitive check)
+    const signature = req.headers['x-signature'] || req.headers['X-Signature'] || req.headers['x-signature-hex'];
     
-    if (gopay.apiKey && gopay.apiKey !== 'gopay_test_key_123' && gopay.enabled) {
+    // Check if live API Key check is active and required
+    if (gopay.apiKey && typeof gopay.apiKey === 'string' && gopay.apiKey.trim() !== '' && gopay.apiKey !== 'gopay_test_key_123' && gopay.enabled) {
       if (!signature) {
-        logger.warn('[WEBHOOK MASUK] Missing X-Signature header. Rejecting webhook.');
-        return res.status(401).json({ success: false, error: 'Missing X-Signature header' });
+        logger.warn('[WEBHOOK MASUK] Rejected: Missing X-Signature header.');
+        return res.status(401).json({ 
+          success: false, 
+          error: 'Unauthorized: Missing X-Signature header' 
+        });
       }
 
-      const hmac = crypto.createHmac('sha256', gopay.apiKey);
-      const calculatedSignature = hmac.update(JSON.stringify(req.body)).digest('hex');
-
-      if (signature !== calculatedSignature) {
-        logger.warn(`[WEBHOOK MASUK] Signature invalid! Signature header: ${signature}, Calculated: ${calculatedSignature}`);
-        return res.status(401).json({ success: false, error: 'Invalid signature' });
+      // 1. Calculate signature based on Raw Body buffer if available
+      let rawBodyStr = '';
+      if (req.rawBody && Buffer.isBuffer(req.rawBody)) {
+        rawBodyStr = req.rawBody.toString('utf8');
+      } else {
+        rawBodyStr = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
       }
-      logger.info('[WEBHOOK MASUK] Signature verified successfully.');
+
+      const hmacRaw = crypto.createHmac('sha256', gopay.apiKey);
+      const calculatedSignatureRaw = hmacRaw.update(rawBodyStr).digest('hex');
+
+      // 2. Fallback check: Calculate signature on parsed JSON stringified body
+      const hmacJson = crypto.createHmac('sha256', gopay.apiKey);
+      const calculatedSignatureJson = hmacJson.update(JSON.stringify(req.body || {})).digest('hex');
+
+      logger.info(`[WEBHOOK MASUK] Header Signature: "${signature}"`);
+      logger.info(`[WEBHOOK MASUK] Calculated rawBody Signature: "${calculatedSignatureRaw}"`);
+      logger.info(`[WEBHOOK MASUK] Calculated JSON Signature: "${calculatedSignatureJson}"`);
+
+      const isValidSignature = (signature === calculatedSignatureRaw) || (signature === calculatedSignatureJson);
+
+      if (!isValidSignature) {
+        logger.warn('[WEBHOOK MASUK] Rejected: Signature verification failed.');
+        return res.status(401).json({ 
+          success: false, 
+          error: 'Unauthorized: Invalid X-Signature verification' 
+        });
+      }
+      logger.info('[WEBHOOK MASUK] Signature validated successfully.');
     } else {
-      logger.info('[WEBHOOK MASUK] Bypass signature check in [TEST MODE] or when API Key is not set.');
+      logger.info('[WEBHOOK MASUK] Bypassing signature validation (Running in test mode or API Key not configured / enabled).');
     }
 
-    const result = await AutoGoPayService.processWebhook(req.body);
-    res.status(200).json(result);
+    // Safety fallback for empty request body
+    const requestBody = req.body || {};
+
+    // Process webhook logic
+    const result = await AutoGoPayService.processWebhook(requestBody);
+    
+    logger.info('[WEBHOOK MASUK] Webhook processed successfully. Result:', result);
+    return res.status(200).json(result);
+
   } catch (err) {
-    logger.error('Failed processing AutoGoPay Webhook callback', err);
-    res.status(500).json({ success: false, error: err.message });
+    // Log the entire error stack as requested
+    logger.error('[WEBHOOK MASUK] CRITICAL ERROR / EXCEPTION caught in route try-catch:', err);
+    if (err.stack) {
+      logger.error(`[WEBHOOK MASUK] Error Stack: ${err.stack}`);
+    }
+
+    // Never return 500 to third parties unless truly an unrecoverable server failure.
+    // Instead return a successful error payload or a client error depending on nature.
+    return res.status(200).json({ 
+      success: false, 
+      error: 'Exception occurred but gracefully handled', 
+      message: err.message 
+    });
   }
 });
 
