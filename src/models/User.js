@@ -14,9 +14,8 @@ const UserSchema = new mongoose.Schema({
   updatedAt: { type: Date, default: Date.now }
 });
 
-UserSchema.pre('save', function(next) {
+UserSchema.pre('save', async function() {
   this.updatedAt = new Date();
-  next();
 });
 
 export const User = mongoose.models.User || mongoose.model('User', UserSchema);

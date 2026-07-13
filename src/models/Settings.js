@@ -25,9 +25,8 @@ const SettingsSchema = new mongoose.Schema({
   updatedAt: { type: Date, default: Date.now }
 });
 
-SettingsSchema.pre('save', function(next) {
+SettingsSchema.pre('save', async function() {
   this.updatedAt = new Date();
-  next();
 });
 
 export const Settings = mongoose.models.Settings || mongoose.model('Settings', SettingsSchema);

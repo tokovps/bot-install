@@ -12,9 +12,8 @@ const TransactionSchema = new mongoose.Schema({
   updatedAt: { type: Date, default: Date.now }
 });
 
-TransactionSchema.pre('save', function(next) {
+TransactionSchema.pre('save', async function() {
   this.updatedAt = new Date();
-  next();
 });
 
 export const Transaction = mongoose.models.Transaction || mongoose.model('Transaction', TransactionSchema);
